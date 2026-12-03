@@ -111,7 +111,7 @@ function manageHtml() {
     `<div class="row sp todo" data-a="${esc(x.a)}" data-id="${esc(x.id)}" style="flex-wrap:nowrap;padding:6px 0;border-bottom:1px solid var(--bd)"><div style="min-width:0"><div>${esc(x.title)}</div><div class="mut">${esc(x.why)}</div></div><span class="mut">›</span></div>`;
   return `<h2>Heute zu tun</h2><div class="card" id="today">${L.length ? L.map(item).join("") : '<div class="mut">Für heute ist nichts Dringendes offen.</div>'}</div>
 ${D.length ? `<h2>Entscheidungen für dich</h2><div class="card" id="decide">${D.map(item).join("")}</div>` : ""}
-${E.length ? `<h2>Entwicklungen</h2><div class="card" id="devs">${E.map((x) => `<div class="row sp" style="padding:3px 0"><span>${esc(x.name)}</span><span><b>${esc(x.now)}</b> <span style="color:${x.good == null ? "var(--mut)" : x.good ? "var(--ok)" : "var(--bad)"}">${x.d > 0 ? "▲" : "▼"} ${x.p != null ? (x.p > 0 ? "+" : "") + x.p + " %" : (x.d > 0 ? "+" : "") + num(x.d)}</span> <span class="mut">${x.span} T.</span></span></div>`).join("")}<div class="mut" style="font-size:12px;margin-top:4px">Veränderung gegenüber dem Wert vor ${E[0].span} bzw. 30 Tagen. Zeigt Entwicklungen, keine Ursachen.</div></div>` : ""}<div class="row"><button class="s" data-a="report">Wochenbericht</button></div>`;
+${E.length ? `<h2>Entwicklungen</h2><div class="card" id="devs">${E.map((x) => `<div class="row sp" style="padding:3px 0"><span>${esc(x.name)}</span><span><b>${esc(x.now)}</b> <span style="color:${x.good == null ? "var(--mut)" : x.good ? "var(--ok)" : "var(--bad)"}">${x.d > 0 ? "▲" : "▼"} ${x.p != null ? (x.p > 0 ? "+" : "") + x.p + " %" : (x.d > 0 ? "+" : "") + num(x.d)}</span> <span class="mut">${x.span} T.</span></span></div>`).join("")}<div class="mut" style="font-size:12px;margin-top:4px">Veränderung gegenüber dem Wert vor ${E[0].span} bzw. 30 Tagen. Zeigt Entwicklungen, keine Ursachen.</div></div>` : ""}<div class="row"><button class="s" data-a="report">Wochenbericht</button><button class="s" data-a="monthRv">Monatsrückblick</button></div>`;
 }
 
 /* ---------- KI-Antwort → Aufgaben (Vorschläge, nur nach Bestätigung angelegt) ---------- */
@@ -272,7 +272,9 @@ function weeklyReport(T = S, end = today()) {
     "",
     "KENNZAHLEN – TREND ÜBER 4 WOCHEN",
     trends.length ? trends.map((x) => `- ${x.m.name}: ${x.t.dir} (${num(x.t.first.value)} → ${num(x.t.last.value)}, ${x.t.n} Werte)`).join("\n") : "- zu wenige Werte für einen Trend (mindestens 3 in 4 Wochen)",
-    typeof KPI_STATE !== "undefined" && KPI_STATE && KPI_STATE.meta && !KPI_STATE.meta.excludesTestAccounts ? "- Hinweis: Werte aus der Verwaltung ohne Admin-Konten; ob weitere Testkonten enthalten sind, ist nicht bekannt (Abweichungen zum Admin-Dashboard möglich)." : null,
+    typeof KPI_STATE !== "undefined" && KPI_STATE && KPI_STATE.meta && !KPI_STATE.meta.excludesTestAccounts ? "- Hinweis: Werte aus der Verwaltung werden nicht verwendet, solange Testkonten nicht gekennzeichnet sind – Trends und Empfehlungen beruhen nur auf eigenen Eingaben." : null,
+    ...(typeof kpiLageV2 === "function" ? kpiLageV2().map((b) => "- " + b.t) : []),
+    typeof KPI_STATE !== "undefined" && KPI_STATE && KPI_STATE.meta && KPI_STATE.meta.excludesTestAccounts && KPI_STATE.meta.testData ? `- Datenbasis: echte Kennzahlen ohne Testkonten. Testdaten getrennt (nicht enthalten): ${num(KPI_STATE.meta.testData.accounts)} Testkonten, ${num(KPI_STATE.meta.testData.bookings)} Buchungen.` : null,
     "",
     "PRIORISIERTE EMPFEHLUNGEN",
     F.length ? F.map((f, i) => `${i + 1}. ${f.title} → ${f.measures[0] ? f.measures[0].t + " (Priorität " + f.measures[0].prio + ", Risiko: " + measureRisk(f.measures[0]) + ")" : f.action}`).join("\n") : "- kein dringender Handlungsbedarf erkannt",
@@ -286,6 +288,26 @@ function weeklyReport(T = S, end = today()) {
     u && u.date && u.date >= end ? `- nächstes Meetup: ${fmt(u.date)}` : null,
   ].filter((x) => x != null);
   return { start, end, text: lines.join("\n"), n: { done: done.length, doneP: doneP.length, pub: pub.length, pubP: pubP.length, next: next.length, overdue: overdue.length }, key: K, trends: trends.length };
+}
+/* ab 2.17: Wochenbericht einmal je Woche automatisch oben auf der Startseite (beim ersten Öffnen ab Montag), je Gerät
+   vermerkt (verändert die Unternehmensdaten nicht). Kein Fenster, das andere Abläufe (Sprachmodus, Teilen) blockiert. */
+let WR_NEW = null;
+async function weeklyAutoDue(T = S, t = today()) {
+  const wk = "wr-" + weekKey(t);
+  if (liveTasks(T).length + T.metrics.reduce((n, m) => n + m.entries.length, 0) === 0) return null; // noch keine Daten
+  return (await kvGet("report-seen")) === wk ? null : wk;
+}
+async function weeklyAutoMark() {
+  const wk = await weeklyAutoDue();
+  if (!wk) return false;
+  await kvPut("report-seen", wk);
+  WR_NEW = wk;
+  return true;
+}
+function weeklyCardHtml() {
+  if (!WR_NEW) return "";
+  const lines = weeklyReport().text.split("\n").filter((l) => l.trim()).slice(0, 8);
+  return `<div class="card rec" id="wrNew"><b>📊 Dein Wochenbericht</b><div class="mut">Neue Woche – erscheint einmal automatisch.</div>${lines.map((l) => `<div class="mut">${esc(l)}</div>`).join("")}<div class="row"><button class="s p" data-a="report">Ganzen Bericht ansehen</button><button class="s" data-a="wrHide">Ausblenden</button></div></div>`;
 }
 async function reportSheet() {
   const r = weeklyReport();

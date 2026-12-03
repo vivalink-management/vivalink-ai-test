@@ -47,6 +47,9 @@ const EXPLAIN = {
   "q-invite": { mean: "Eine niedrige Annahmequote verschenkt Reichweite der Einladungen.", causes: ["Zeitpunkt der Einladung", "Text wenig konkret", "Zielgruppe passt nicht"], measures: [{ t: "Einladungstext in zwei Varianten testen", n: 2, d: 2, a: 1 }], metric: "invite_rate" },
   "mt-verw": { mean: "Mit zwei verschiedenen Terminen planen Erinnerungen, Beiträge und Auswertungen womöglich für das falsche Datum.", causes: ["Termin in der Verwaltung verschoben", "Datum in der App von Hand anders eingetragen"], measures: [{ t: "Richtiges Datum in der Meetup-Karte eintragen", n: 2, d: 1, a: 1 }] },
   "sys-sync": { mean: "Ohne funktionierende Synchronisierung arbeiten iPhone und iPad mit unterschiedlichen Ständen; Änderungen fehlen auf dem anderen Gerät.", causes: ["keine Internetverbindung über längere Zeit", "Schlüssel auf einem anderen Gerät erneuert", "zweites Gerät mit eigener Synchronisierung"], measures: [{ t: "Unter „Mehr › Synchronisierung“ Status prüfen und ggf. neu koppeln oder zusammenführen", n: 2, d: 1, a: 1 }] },
+  "sys-agent": { mean: "Der Hintergrund-Agent arbeitet rund um die Uhr: Er prüft die Technik, legt Vorgänge zur Entscheidung vor und führt nur aus, was du freigegeben oder per Regel erlaubt hast.", causes: ["neue Vorgänge im Eingang", "Not-Aus aktiv", "Agent oder Cloudflare gestört"], measures: [{ t: "Unter „Mehr › Hintergrund-Agent“ den Eingang ansehen und entscheiden", n: 1, d: 1, a: 1 }] },
+  "sys-sync-chat": { mean: "Ältere Nachrichten langer Chats bleiben vollständig auf diesem Gerät gespeichert, werden aber nicht auf das andere Gerät übertragen. Gelöscht wird nichts.", causes: ["mehr als 80 Nachrichten in einem Chat (es werden die neuesten übertragen)", "Speichergrenze der Synchronisierung erreicht"], measures: [{ t: "Ältere Nachrichten bei Bedarf auf diesem Gerät nachlesen; wichtige Inhalte über „Merken …“ ins Gedächtnis übernehmen (wird vollständig synchronisiert)", n: 1, d: 1, a: 1 }] },
+  "sys-sync-trend": { mean: "Die synchronisierten Daten wachsen so, dass die Warnschwelle absehbar erreicht wird. Noch funktioniert alles.", causes: ["viele lange Chats", "wachsender Kennzahl-Verlauf"], measures: [{ t: "Nichts tun – Claude wird automatisch informiert und bereitet eine kostenlose Lösung zur Freigabe vor", n: 1, d: 1, a: 1 }] },
   "sys-kpi": { mean: "Ohne aktuelle Kennzahlen aus der Verwaltung beruhen Wochenbericht, Trends und Empfehlungen auf veralteten Werten.", causes: ["Zugang in der Verwaltung widerrufen", "Verwaltung oder Internet vorübergehend nicht erreichbar", "Änderung an der Gegenstelle"], measures: [{ t: "Unter „Mehr › Verwaltung“ Status prüfen und ggf. neu koppeln", n: 2, d: 1, a: 1 }] },
   "sys-auto": { mean: "Ohne regelmäßige Läufe fehlen Wochenentwürfe, Analysen oder technische Prüfungen.", causes: ["Kontingent des Claude-Pro-Abos erschöpft", "Geplante Aufgabe pausiert oder geändert", "Postfach-Schlüssel ersetzt"], measures: [{ t: "Status unter „Mehr › Autonomie“ prüfen und Claude Bescheid geben", n: 2, d: 2, a: 1 }] },
   "sys-snap": { mean: "Ohne automatische Sicherung wären Daten bei einem Fehler schwerer wiederherzustellen.", causes: ["Speicher des Geräts voll oder gesperrt"], measures: [{ t: "Diagnose öffnen und Speichertest prüfen", n: 3, d: 3, a: 1 }] },
@@ -82,7 +85,7 @@ ${f.causes.length ? `<div class="mut" style="margin-top:6px"><b>Mögliche Ursach
         `<div class="card" style="margin:6px 0;padding:8px 10px"><div><b>${i + 1}.</b> ${esc(m.t)}</div><div class="mut">Priorität ${m.prio} · Nutzen ${LV[m.n]} · Dringlichkeit ${LV[m.d]} · Aufwand ${LV[m.a]}${m.studio ? " · bereitet einen Instagram-Entwurf vor" : ""}</div><div class="mut">Risiko: ${esc(measureRisk(m))}</div><button class="s" data-a="msr" data-id="${esc(f.id)}" data-v="${i}" style="margin-top:4px">Maßnahme freigeben</button></div>`,
     )
     .join("")}
-</details>${f.tab ? `<button class="s" data-a="tab" data-id="${esc(f.tab)}" style="margin-top:6px">${f.tab === "ai" ? "Tiefenanalyse" : "Öffnen"}</button>` : ""}<div class="row" style="margin-top:6px"><button class="s p" data-a="mk" data-id="${esc(f.id)}">Als Aufgabe anlegen</button><button class="s" data-a="later" data-id="${esc(f.id)}">Später</button><button class="s" data-a="nope" data-id="${esc(f.id)}">Nicht relevant</button></div></div>`;
+</details>${f.tab ? `<button class="s" data-a="tab" data-id="${esc(f.tab)}" style="margin-top:6px">${f.tab === "ai" ? "Tiefenanalyse" : "Öffnen"}</button>` : ""}${/^ms-/.test(f.id) ? `<div class="row" style="margin-top:6px"><span class="mut">Hat es gewirkt?</span>${[["wirksam", "Ja"], ["unklar", "Unklar"], ["nicht-wirksam", "Nein"]].map(([v, l]) => `<button class="s" data-a="msrOut" data-id="${esc(f.id.slice(3))}" data-v="${v}">${l}</button>`).join("")}</div>` : ""}<div class="row" style="margin-top:6px">${/^ms-/.test(f.id) ? "" : `<button class="s p" data-a="mk" data-id="${esc(f.id)}">Als Aufgabe anlegen</button>`}${typeof KI_ON !== "undefined" && KI_ON ? `<button class="s" data-a="chatBefund" data-id="${esc(f.id)}">💬 Lösung mit KI</button>` : ""}<button class="s" data-a="later" data-id="${esc(f.id)}">Später</button><button class="s" data-a="nope" data-id="${esc(f.id)}">Nicht relevant</button></div></div>`;
 };
 
 /* ---------- Maßnahme freigeben ---------- */
@@ -168,8 +171,12 @@ function measureLine(x, T = S) {
   return `${name}: vorher ${m.baseline ? num(m.baseline.value) + " (" + fmt(m.baseline.date) + ")" : "kein Wert"} · jetzt ${now ? num(now.value) + " (" + fmt(now.date) + ")" : "kein Wert"}${delta != null ? ` · Veränderung ${delta > 0 ? "+" : ""}${num(delta)}` : ""}${prior}`;
 }
 function measureFindings(add, t) {
-  for (const x of S.tasks.filter((y) => y.measure && !y.deleted && !y.measure.outcome && y.measure.checkAt <= t))
-    add("ms-" + x.id, "task", 1, "fakt", "Maßnahme auswerten: " + x.title, "Prüfe die Entwicklung und halte fest, ob die Maßnahme aus deiner Sicht gewirkt hat.", [measureLine(x), "Ein zeitlicher Zusammenhang ist kein Beweis für die Ursache."], "tasks");
+  for (const x of S.tasks.filter((y) => y.measure && !y.deleted && !y.measure.outcome && y.measure.checkAt <= t)) {
+    const late = ago(x.measure.checkAt) >= 7; // eine Woche nach dem Prüftermin noch offen → dringlicher
+    // ab 2.17: ohne Kennzahl kann die App nichts messen → ausdrückliche Erinnerung, selbst einzuschätzen
+    if (!x.measure.metric) add("ms-" + x.id, "task", 2, "fakt", "Maßnahme selbst einschätzen: " + x.title, "Ohne Kennzahl kann die App die Wirkung nicht messen. Wie ist es aus deiner Sicht gelaufen? (Ja / Unklar / Nein)", ["Prüftermin " + fmt(x.measure.checkAt) + (late ? " – seit " + ago(x.measure.checkAt) + " Tagen offen" : ""), "Dein Ergebnis fließt als Erfahrung in künftige Empfehlungen ein."], "tasks");
+    else add("ms-" + x.id, "task", late ? 2 : 1, "fakt", "Maßnahme auswerten: " + x.title, "Prüfe die Entwicklung und halte fest, ob die Maßnahme aus deiner Sicht gewirkt hat.", [measureLine(x), "Ein zeitlicher Zusammenhang ist kein Beweis für die Ursache."], "tasks");
+  }
 }
 function finishMeasure(id, outcome, T = S) {
   const x = T.tasks.find((y) => y.id === id);
@@ -182,7 +189,8 @@ function finishMeasure(id, outcome, T = S) {
   x.doneAt = x.doneAt || Date.now();
   touch(x);
   const label = { wirksam: "wirksam (Einschätzung)", unklar: "unklar", "nicht-wirksam": "nicht wirksam (Einschätzung)" }[outcome] || outcome;
-  const n = { id: uid(), cat: "Entscheidung", title: "Maßnahme: " + x.title, text: `Anlass: ${x.measure.finding}. ${measureLine(x, T)}`, status: "estimate", date: today(), reason: "Maßnahmenkontrolle", result: "Ergebnis: " + label + ". Zeitlicher Zusammenhang, keine bewiesene Ursache.", private: false, active: true, createdAt: Date.now(), dev: T.dev };
+  // ab 2.17 als Erfahrung (nicht als Entscheidung des Gründers), verknüpft mit der Maßnahme (keine Dublette im Monatsrückblick)
+  const n = { id: uid(), art: "erfahrung", measureId: x.id, cat: CATS.includes(x.area) ? x.area : "Ziele", title: ({ wirksam: "Hat gewirkt: ", "nicht-wirksam": "Hat nicht gewirkt: " }[outcome] || "Wirkung unklar: ") + x.title, text: `Anlass: ${x.measure.finding}. ${measureLine(x, T)}`, status: "estimate", date: today(), reason: "Maßnahmenkontrolle", result: "Ergebnis: " + label + ". Zeitlicher Zusammenhang, keine bewiesene Ursache.", private: false, active: true, createdAt: Date.now(), dev: T.dev };
   touch(n);
   T.memory.push(n);
   logEvent("info", "measure.done", outcome);

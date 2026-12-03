@@ -2,8 +2,28 @@
 let PREIMP = null, // Rückgängig-Punkt vor dem letzten Import oder der letzten Wiederherstellung
   PENDING = null; // geprüfter Backup-Text, der auf Bestätigung wartet
 
-const COLL = { tasks: "Aufgabe", memory: "Gedächtnis", "metric-entry": "Kennzahl-Wert", "metric-goal": "Kennzahl-Ziel", meetup: "Nächstes Meetup", posts: "Instagram-Beitrag", brand: "Markenprofil", settings: "Instagram-Rhythmus" };
+const COLL = { chats: "KI-Chat", chatMsgs: "Chat-Nachricht", grants: "Berechtigung", tasks: "Aufgabe", memory: "Gedächtnis", "metric-entry": "Kennzahl-Wert", "metric-goal": "Kennzahl-Ziel", meetup: "Nächstes Meetup", posts: "Instagram-Beitrag", brand: "Markenprofil", settings: "Instagram-Rhythmus" };
 const cut = (s, n) => (!s ? "" : s.length > n ? s.slice(0, n) + "…" : s);
+const whenDe = (t) => new Date(t).toLocaleString("de-DE", { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const ACT_STATE_DE = { offen: "wartet auf Bestätigung", vorschlag: "Vorschlag", laeuft: "läuft", erledigt: "erledigt", abgelehnt: "abgelehnt", verworfen: "verworfen", doppelt: "Dublette, nicht angelegt", fehler: "Fehler", rueckgaengig: "rückgängig gemacht" };
+/* Konkrete Unterschiede zweier Versionen (verständlich, ohne Technikfelder) */
+const FIELD_DE = { title: "Titel", text: "Text", done: "erledigt", due: "Frist", prio: "Priorität", status: "Status", deleted: "gelöscht", value: "Wert", date: "Datum", goal: "Ziel", place: "Ort", auto: "Name automatisch", cat: "Bereich", area: "Bereich", note: "Notiz" };
+function diffText(coll, a, b) {
+  if (!a || !b) return "";
+  const out = [];
+  const show = (v) => (v === true ? "ja" : v === false || v == null || v === "" ? "nein/leer" : "„" + cut(String(v), 60) + "“");
+  for (const k of Object.keys(FIELD_DE)) if (k in a || k in b) if (JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null) && !(!a[k] && !b[k])) out.push(`${FIELD_DE[k]}: ${show(a[k])} ↔ ${show(b[k])}`);
+  if (coll === "chatMsgs") {
+    const B = b.actions || [];
+    for (const x of a.actions || []) {
+      const y = B.find((z) => z.id === x.id);
+      if (!y) out.push(`Auftrag „${cut(x.title, 50)}“ nur in „Gilt jetzt“`);
+      else if (x.status !== y.status) out.push(`Auftrag „${cut(x.title, 50)}“: ${ACT_STATE_DE[x.status] || x.status} ↔ ${ACT_STATE_DE[y.status] || y.status}`);
+    }
+    for (const y of B) if (!(a.actions || []).some((x) => x.id === y.id)) out.push(`Auftrag „${cut(y.title, 50)}“ nur in „Andere Version“`);
+  }
+  return out.length ? out.map(esc).join("<br>") : "keine inhaltlichen Unterschiede (nur technische Angaben)";
+}
 function recLine(coll, r, mid) {
   if (!r) return "–";
   if (coll === "tasks")
@@ -17,6 +37,15 @@ function recLine(coll, r, mid) {
     return `${m ? esc(m.name) + ": " : ""}${num(r.value)} <span class="mut">· ${r.date ? fmt(r.date) : "ohne Datum"}${r.deleted ? " · entfernt" : ""}</span>`;
   }
   if (coll === "metric-goal") return "Ziel " + (r.goal === "" || r.goal == null ? "(leer)" : esc(r.goal));
+  if (coll === "chats") {
+    const n = (S.chatMsgs || []).filter((m) => m.chat === r.id && !m.deleted).length;
+    return `„${esc(r.title || "Chat")}“ <span class="mut">· ${r.auto ? "Name automatisch" : "Name von dir"} · ${n} Nachricht(en)${r.deleted ? " · gelöscht" : ""}</span>`;
+  }
+  if (coll === "chatMsgs") {
+    const c = (S.chats || []).find((x) => x.id === r.chat);
+    const acts = (r.actions || []).map((x) => `${esc(cut(x.title, 60))}: <b>${esc(ACT_STATE_DE[x.status] || x.status)}</b>`).join("; ");
+    return `Chat „${esc(c ? c.title : "unbekannt")}“ · ${r.role === "user" ? "deine Nachricht" : "Antwort der KI"}${r.at ? " vom " + whenDe(r.at) : ""}<div class="mut">„${esc(cut(r.text || "", 140))}“</div>${acts ? `<div class="mut">Aufträge: ${acts}</div>` : ""}${r.deleted ? '<div class="mut">gelöscht</div>' : ""}`;
+  }
   if (coll === "meetup") return `${esc(r.place || "Ort fehlt")} <span class="mut">· ${r.date ? fmt(r.date) : "Datum fehlt"}${r.goal !== "" && r.goal != null ? " · Ziel " + esc(r.goal) : ""}</span>`;
   return "";
 }
@@ -33,7 +62,7 @@ function conflictHtml(c) {
       })
       .join("")}<button class="s" data-a="cfx" data-id="${esc(c.id)}" data-v="both">Beide als getrennte Einträge behalten</button></div>`;
   }
-  return `<div class="card rec warn" data-conflict="${esc(c.id)}"><b>${COLL[c.coll] || esc(c.coll)}: unterschiedlich geändert</b><div class="mut">erkannt ${when}</div><div><span class="mut">Gilt jetzt:</span> ${recLine(c.coll, c.kept, c.mid)}</div><div><span class="mut">Andere Version:</span> ${recLine(c.coll, c.other, c.mid)}</div><div class="row" style="margin-top:6px"><button class="s" data-a="cfx" data-id="${esc(c.id)}" data-v="keep">So lassen</button><button class="s p" data-a="cfx" data-id="${esc(c.id)}" data-v="other">Andere Version übernehmen</button></div></div>`;
+  return `<div class="card rec warn" data-conflict="${esc(c.id)}"><b>${COLL[c.coll] || esc(c.coll)}: unterschiedlich geändert</b><div class="mut">erkannt ${when}</div><div><span class="mut">Gilt jetzt${c.kept && c.kept.updatedAt ? " (geändert " + whenDe(c.kept.updatedAt) + ")" : ""}:</span> ${recLine(c.coll, c.kept, c.mid) || '<span class="mut">(keine Anzeige möglich)</span>'}</div><div><span class="mut">Andere Version${c.other && c.other.updatedAt ? " (geändert " + whenDe(c.other.updatedAt) + ")" : ""}:</span> ${recLine(c.coll, c.other, c.mid) || '<span class="mut">(keine Anzeige möglich)</span>'}</div><div class="cf-diff"><span class="mut">Unterschiede:</span><br>${diffText(c.coll, c.kept, c.other)}</div><div class="row" style="margin-top:6px"><button class="s" data-a="cfx" data-id="${esc(c.id)}" data-v="keep">So lassen</button><button class="s p" data-a="cfx" data-id="${esc(c.id)}" data-v="other">Andere Version übernehmen</button></div></div>`;
 }
 
 /* ---------- Backup prüfen / Import-Vorschau ---------- */
@@ -94,6 +123,24 @@ async function applyImport(text) {
 }
 
 /* ---------- Diagnose ---------- */
+/* Selbsttest: Verschlüsselungs-Kodierung großer Datenmengen auf genau diesem Gerät (Browser-Grenzen wie bei iOS/WebKit) */
+function syncSelfTest() {
+  if (typeof b64 !== "function") return "nicht verfügbar";
+  try {
+    const u = new Uint8Array(300000);
+    for (let i = 0; i < u.length; i++) u[i] = (i * 31 + 7) & 255;
+    const back = unb64(b64(u));
+    const st = typeof SYNC_STATE !== "undefined" && SYNC_STATE ? SYNC_STATE : {};
+    const size = (SYNC && SYNC.size) || st.size || 0;
+    if (back.length === u.length && back.every((x, i) => x === u[i]))
+      return "OK (300 KB kodiert und zurückgelesen)" + (size ? " · zuletzt übertragen " + Math.round(size / 1024) + " KB von höchstens " + Math.round(SYNC_LIMIT / 1024) + " KB (" + Math.round((size / SYNC_LIMIT) * 100) + " %)" + (st.zip || SYNC.zip ? ", komprimiert" : "") : "") + (canGzip() ? "" : " · Komprimierung auf diesem Gerät nicht verfügbar");
+    logEvent("error", "sync.selbsttest", "Kodierung großer Daten fehlerhaft");
+    return "FEHLER (Kodierung fehlerhaft)";
+  } catch (e) {
+    logEvent("error", "sync.selbsttest", e.name + ": " + e.message);
+    return "FEHLER (" + e.name + ": " + e.message + ")";
+  }
+}
 async function runChecks() {
   const c = {};
   c.app = APP_VERSION;
@@ -131,10 +178,11 @@ async function runChecks() {
   c.backup = S.lastBackup ? fmt(S.lastBackup) + " (vor " + ago(S.lastBackup) + " Tagen)" : "noch keines";
   c.safety = (SAFE ? "Sicherheitskopie vorhanden" : "keine Sicherheitskopie") + " · " + (PREIMP ? "Rückgängig-Punkt vorhanden" : "kein Rückgängig-Punkt") + " · " + ((await kvGet("snaps")) || []).length + " automatische Sicherungspunkte";
   c.conflicts = openConflicts().length + " offen, " + S.conflicts.filter((x) => x.resolved).length + " entschieden";
+  c.synccodec = syncSelfTest();
   c.integrity = integrity();
   return c;
 }
-const DL = { app: "App-Version", schema: "Datenversion", mode: "Anzeige", online: "Netz", sw: "Service Worker", caches: "Offline-Speicher", storage: "Speichertest", persist: "Vor Löschung geschützt", quota: "Speicherbelegung", gpu: "WebGPU", counts: "Datenumfang", backup: "Letztes Backup", safety: "Sicherungen", conflicts: "Datenkonflikte" };
+const DL = { app: "App-Version", schema: "Datenversion", mode: "Anzeige", online: "Netz", sw: "Service Worker", caches: "Offline-Speicher", storage: "Speichertest", persist: "Vor Löschung geschützt", quota: "Speicherbelegung", gpu: "WebGPU", counts: "Datenumfang", backup: "Letztes Backup", safety: "Sicherungen", conflicts: "Datenkonflikte", synccodec: "Synchronisierung (Selbsttest)" };
 function diagText(c) {
   const lines = ["Vivalink Management AI – Diagnosebericht (ohne Inhalte)", "Erstellt: " + new Date().toISOString(), ""];
   for (const k in DL) lines.push(DL[k] + ": " + c[k]);
@@ -213,4 +261,93 @@ async function snapRestore(d) {
   close();
   render();
   toast("Stand vom " + fmt(d) + " wiederhergestellt (rückgängig unter „Mehr“)");
+}
+
+/* Selbstprüfung nach Updates (ab 2.26, Selbstreparatur Nr. 4, docs/SELBSTREPARATUR.md): Startdauer, Zustand des
+   Service Workers und veraltete eigene Offline-Speicher. Repariert wird nur das Eindeutige und Risikoarme: veraltete
+   eigene Speicher älterer Versionen werden entfernt (der Service Worker tut das normalerweise selbst; hängt oder fehlt
+   er, bliebe sonst Platz belegt). Ohne Speicher der aktuellen Version (Update läuft gerade) bleibt der neueste ältere als
+   Offline-Rückfall erhalten. Speicher der Testversion bzw. der echten App, fremde und neuere Speicher bleiben unberührt.
+   Keine Daten betroffen; protokolliert; Rückweg: der Service Worker legt den Speicher beim nächsten Laden neu an. */
+/* Begrenzte Selbstreparatur (ab 2.27, Vorgabe des Gründers): je Art höchstens REPAIR_MAX automatische Versuche in 24 h –
+   keine Endlosschleifen. Ist die Grenze erreicht, wird nicht weiter repariert, sondern eine verständliche Störungsmeldung
+   erzeugt („repair.fehlschlag“ → Störungsmeldung an Claude, Anzeige unter „Mehr › Autonomie“). Ein erfolgreicher Durchgang
+   setzt die Zählung zurück. Gespeichert, damit die Grenze auch über App-Neustarts gilt. */
+const REPAIR_MAX = 3,
+  REPAIR_FENSTER = 864e5;
+const REPAIR_TEXT = {
+  "sync.haenger": "Die Synchronisierung blieb wiederholt hängen; die automatische Reparatur ist für 24 Stunden ausgesetzt. Deine Daten bleiben auf diesem Gerät. Bitte die App einmal vollständig schließen und neu öffnen.",
+  cache: "Veraltete Offline-Speicher ließen sich wiederholt nicht entfernen. Die App funktioniert weiter; Claude prüft die Ursache.",
+};
+let REPAIR = { versuche: {}, ok: 0, gesperrt: {} };
+async function repairLoad() {
+  try {
+    const r = await kvGet("repair-state");
+    if (r && r.versuche) REPAIR = { versuche: r.versuche, ok: r.ok || 0, gesperrt: r.gesperrt || {} };
+  } catch (e) {}
+}
+const repairSave = () => kvPut("repair-state", REPAIR).catch(() => {});
+function reparaturErlaubt(art, now = Date.now()) {
+  const L = (REPAIR.versuche[art] = (REPAIR.versuche[art] || []).filter((t) => now - t < REPAIR_FENSTER));
+  if (L.length >= REPAIR_MAX) {
+    if (!REPAIR.gesperrt[art] || now - REPAIR.gesperrt[art] >= REPAIR_FENSTER) {
+      REPAIR.gesperrt[art] = now;
+      logEvent("error", "repair.fehlschlag", REPAIR_TEXT[art] || "Automatische Reparatur „" + art + "“ mehrfach erfolglos");
+      logAction("repair.technik", "auto", false, "Reparatur „" + art + "“ ausgesetzt: " + REPAIR_MAX + " Versuche in 24 h ohne Erfolg");
+      repairSave();
+    }
+    return false;
+  }
+  L.push(now);
+  repairSave();
+  return true;
+}
+function reparaturErfolg(art, now = Date.now()) {
+  if (!(REPAIR.versuche[art] || []).length && !REPAIR.gesperrt[art]) return;
+  REPAIR.versuche[art] = [];
+  delete REPAIR.gesperrt[art];
+  REPAIR.ok = now;
+  repairSave();
+}
+const verCmp = (a, b) => {
+  const x = String(a).split(".").map(Number),
+    y = String(b).split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+};
+const START_LANGSAM_MS = 10000;
+async function updateSelfCheck(startMs) {
+  const out = { removed: [], kept: null, slow: false, sw: "-" };
+  if (Number.isFinite(startMs) && startMs > START_LANGSAM_MS) {
+    out.slow = true;
+    logEvent("warn", "start.langsam", "Start dauerte " + Math.round(startMs / 1000) + " s");
+  }
+  try {
+    const sw = navigator.serviceWorker;
+    if (sw) {
+      const reg = await Promise.race([sw.getRegistration(), new Promise((r) => setTimeout(() => r(null), 3000))]);
+      out.sw = reg ? (reg.active ? reg.active.state : "kein aktiver") + (reg.waiting ? ", wartend" : "") + (reg.installing ? ", installiert gerade" : "") : "nicht registriert";
+    }
+    if (typeof caches === "undefined") return out;
+    const CH = IS_TEST ? "vivalink-test-" : "vivalink-";
+    const mine = (await caches.keys())
+      .filter((k) => k.startsWith(CH) && (IS_TEST || !k.startsWith("vivalink-test-")))
+      .map((k) => ({ k, v: k.slice(CH.length) }))
+      .filter((x) => /^\d+\.\d+\.\d+$/.test(x.v));
+    const older = mine.filter((x) => verCmp(x.v, APP_VERSION) < 0).sort((a, b) => verCmp(b.v, a.v));
+    const drop = mine.some((x) => x.v === APP_VERSION) ? older : older.slice(1);
+    if (drop.length < older.length) out.kept = older[0].k;
+    if (drop.length && !reparaturErlaubt("cache")) return (out.ausgesetzt = true), out;
+    for (const x of drop) if (await caches.delete(x.k)) out.removed.push(x.k);
+    const rest = (await caches.keys()).filter((k) => drop.some((x) => x.k === k));
+    if (drop.length && !rest.length) reparaturErfolg("cache");
+    if (rest.length) logEvent("warn", "update.selbstpruefung", "Nicht entfernt: " + rest.join(", "));
+    if (out.removed.length) {
+      logEvent("info", "update.selbstpruefung", "Veraltete Offline-Speicher entfernt: " + out.removed.join(", "));
+      logAction("repair.technik", "auto", true, "Veraltete Offline-Speicher entfernt: " + out.removed.join(", "));
+    }
+  } catch (e) {
+    logEvent("warn", "update.selbstpruefung", (e && e.message) || "Selbstprüfung fehlgeschlagen");
+  }
+  return out;
 }

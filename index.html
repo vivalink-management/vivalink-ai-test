@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Vivalink TEST</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://vivalink-sync.hidden-art-0326.workers.dev; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://vivalink-sync.hidden-art-0326.workers.dev https://frzeeylzbhpyimqoggzj.supabase.co https://vivalink-ki.hidden-art-0326.workers.dev https://vivalink-agent.hidden-art-0326.workers.dev; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <style>
 :root{--bg:#f5f6f8;--card:#fff;--tx:#1d2733;--mut:#6a7686;--bd:#e1e5ea;--ac:#0f766e;--act:#fff;--ok:#1b7a43;--warn:#a15c00;--bad:#b42318;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -21,13 +21,25 @@ h1{font-size:22px;margin:4px 0 2px;letter-spacing:-.01em}h2{font-size:17px;margi
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
 .stat{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 6px;text-align:center}button.stat{font:inherit;color:inherit;width:100%;margin:0;display:block}.stat.st-warn b{color:var(--warn)}
 .stat b{display:block;font-size:22px}.stat span{font-size:12px;color:var(--mut);display:block;overflow-wrap:anywhere;hyphens:auto}@media (max-width:340px){.ed .abar{gap:5px}.ed .abar button{font-size:13px;padding-left:3px;padding-right:3px}.stats{gap:5px}.stat{padding:8px 3px}.stat span{font-size:11px}}
-.rec{border-left:4px solid var(--mut);padding-left:12px}.rec.bad{border-color:var(--bad)}.rec.warn{border-color:var(--warn)}.rec.ok{border-color:var(--ok)}
+button.danger{background:var(--bad);color:#fff;border-color:var(--bad);font-weight:700}.rec{border-left:4px solid var(--mut);padding-left:12px}.rec.bad{border-color:var(--bad)}.rec.warn{border-color:var(--warn)}.rec.ok{border-color:var(--ok)}
 button{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;padding:9px 14px;min-height:44px}
 button.p{background:var(--ac);color:var(--act);border-color:var(--ac);font-weight:600}
 button.s{min-height:36px;padding:5px 11px;font-size:14px}
 input,select,textarea{font:inherit;width:100%;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);margin:3px 0 10px}
 textarea{min-height:90px}label{font-size:14px;color:var(--mut)}
 .chip{display:inline-block;font-size:13px;padding:2px 9px;border-radius:99px;border:1px solid var(--bd);color:var(--mut)}
+.seg{display:flex;gap:6px;margin:0 0 6px}.seg button{flex:1;min-height:44px;font-size:14px}.seg button.on{border-color:var(--ac);color:var(--ac);font-weight:700}
+.chathead{position:sticky;top:0;background:var(--bg);z-index:2;padding:4px 0}.ctitle{flex:1;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;padding:12px 4px}
+#chatLog{display:flex;flex-direction:column;gap:2px;padding-bottom:6px}.msg{display:flex;flex-direction:column;max-width:92%}.msg.me{align-self:flex-end;align-items:flex-end}.msg.ai{align-self:flex-start}
+.bub{border:1px solid var(--bd);background:var(--card);border-radius:14px;padding:10px 12px;overflow-wrap:anywhere;line-height:1.45}.msg.me .bub{background:var(--ac);color:var(--act);border-color:var(--ac)}
+.cb{margin:3px 0}.cb-h{font-weight:700;margin:8px 0 2px}.cb-l{font-size:11px;padding:0 6px;vertical-align:1px}.cb-test .cb-l{border-color:var(--warn);color:var(--warn)}.cb-empfehlung .cb-l{border-color:var(--ac);color:var(--ac)}.cb-fakt .cb-l{border-color:var(--ok);color:var(--ok)}
+.mmeta{font-size:12px;color:var(--mut);margin:2px 4px 8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}.mbtn{min-height:44px;font-size:12px;padding:4px 10px}.ca{margin:8px 0 2px}
+.composer{position:sticky;bottom:calc(58px + env(safe-area-inset-bottom,0px));background:var(--bg);padding:6px 0 4px;z-index:3}.composer textarea{min-height:46px;max-height:160px;margin:0 0 6px}.composer .row button{flex:1}
+.voicebtn{border-color:var(--ac);color:var(--ac);font-weight:700}
+body.vb-on .composer{display:none}body.vb-on main{padding-bottom:230px}
+.voicebar{position:fixed;left:8px;right:8px;bottom:calc(62px + env(safe-area-inset-bottom,0px));z-index:20;background:var(--card);border:2px solid var(--bad);border-radius:14px;padding:10px 12px;box-shadow:0 6px 24px rgba(0,0,0,.18);max-width:624px;margin:0 auto}.voicebar .row button{flex:1}
+.vb-dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--bad);margin-right:6px;vertical-align:-1px;animation:vbp 1.2s infinite}.vb-denkt .vb-dot,.vb-spricht .vb-dot,.vb-diktat .vb-dot{background:var(--mut);animation:none}.vb-i{font-size:14px;color:var(--mut);margin:4px 0}.vb-h{font-size:14px;color:var(--warn);margin:4px 0}.pb-txt h3{font-size:16px;margin:10px 0 4px}.pb-txt p{white-space:pre-wrap;margin:0 0 6px}#pf-text{min-height:200px}.vo-logp{white-space:pre-wrap;word-break:break-word;font-size:12px;max-height:240px;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:8px;margin:6px 0}
+@keyframes vbp{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.vb-dot{animation:none}}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px}.chips button{white-space:nowrap;min-height:34px;padding:4px 12px;font-size:14px}
 .chips button.on{background:var(--ac);color:var(--act);border-color:var(--ac)}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
@@ -44,6 +56,7 @@ nav button{flex:1;border:0;border-radius:0;background:none;color:var(--mut);font
 .prev{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 0}.prev canvas{flex:none;width:80%;max-width:420px;height:auto;border-radius:12px;border:1px solid var(--bd);scroll-snap-align:center}
 .st-geplant{color:var(--ok);border-color:var(--ok)}.st-faellig{color:#fff;background:var(--ok);border-color:var(--ok)}.st-wichtig{color:var(--warn);border-color:var(--warn)}.st-veroeffentlicht{color:var(--ac);border-color:var(--ac)}.st-abgelehnt{opacity:.6}
 .bar{height:10px;border-radius:5px;background:var(--bd);overflow:hidden;margin-top:6px}.bar span{display:block;height:100%;background:linear-gradient(90deg,#FA0372,#6203DD,#FE6603)}
+.memprev{margin:6px 0;padding:8px 10px;border:1px solid var(--bd);border-radius:10px;overflow-wrap:anywhere}.memprev>div{margin:2px 0}.warn-t,.mem-chk{color:var(--warn)}.fingrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.fingrid>div{display:flex;flex-direction:column;min-width:0}.fingrid b{font-size:18px;overflow-wrap:anywhere}.fintbl{width:100%;border-collapse:collapse}.fintbl td,.fintbl th{padding:6px 4px;text-align:right;border-bottom:1px solid var(--bd);font-size:15px}.fintbl td:first-child,.fintbl th:first-child{text-align:left}.neg{color:var(--bad)}.finrow{display:grid;grid-template-columns:4.5em minmax(0,1fr) auto;gap:8px;align-items:center;margin:6px 0}.finbars{display:flex;flex-direction:column;gap:3px}.finbar{display:block;height:8px;border-radius:4px;min-width:2px}.finitem{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.finitem>div{min-width:0;overflow-wrap:anywhere}.finitem button{flex:none}label.chk{display:flex;gap:8px;align-items:center}label.chk input{width:auto}
 .testbar{background:#b45309;color:#fff;font-weight:700;font-size:14px;text-align:center;border-radius:10px;padding:8px 10px;margin:0 0 10px}
 </style>
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="VL Test"><meta name="theme-color" content="#b45309">
@@ -53,25 +66,38 @@ nav button{flex:1;border:0;border-radius:0;background:none;color:var(--mut);font
 <nav id="nav"></nav>
 <div class="sheet" id="sheet" hidden></div>
 <div id="toast"></div>
-<script src="js/config.js?v=2.8.3"></script>
-<script src="js/core.js?v=2.8.3"></script>
-<script src="js/data.js?v=2.8.3"></script>
-<script src="js/metrics.js?v=2.8.3"></script>
-<script src="js/actions.js?v=2.8.3"></script>
-<script src="js/rules.js?v=2.8.3"></script>
-<script src="js/studio.js?v=2.8.3"></script>
-<script src="js/advice.js?v=2.8.3"></script>
-<script src="js/manage.js?v=2.8.3"></script>
-<script src="js/render.js?v=2.8.3"></script>
-<script src="js/prompts.js?v=2.8.3"></script>
-<script src="js/aitest.js?v=2.8.3"></script>
-<script src="js/views.js?v=2.8.3"></script>
-<script src="js/studio-view.js?v=2.8.3"></script>
-<script src="js/diag.js?v=2.8.3"></script>
-<script src="js/sync.js?v=2.8.3"></script>
-<script src="js/autonomy.js?v=2.8.3"></script>
-<script src="js/kpi.js?v=2.8.3"></script>
-<script src="js/demo.js?v=2.8.3"></script>
-<script src="js/app.js?v=2.8.3"></script>
+<script src="js/config.js?v=2.27.0"></script>
+<script src="js/core.js?v=2.27.0"></script>
+<script src="js/data.js?v=2.27.0"></script>
+<script src="js/metrics.js?v=2.27.0"></script>
+<script src="js/quality.js?v=2.27.0"></script>
+<script src="js/actions.js?v=2.27.0"></script>
+<script src="js/rules.js?v=2.27.0"></script>
+<script src="js/studio.js?v=2.27.0"></script>
+<script src="js/advice.js?v=2.27.0"></script>
+<script src="js/manage.js?v=2.27.0"></script>
+<script src="js/render.js?v=2.27.0"></script>
+<script src="js/prompts.js?v=2.27.0"></script>
+<script src="js/aitest.js?v=2.27.0"></script>
+<script src="js/views.js?v=2.27.0"></script>
+<script src="js/studio-view.js?v=2.27.0"></script>
+<script src="js/diag.js?v=2.27.0"></script>
+<script src="js/sync.js?v=2.27.0"></script>
+<script src="js/autonomy.js?v=2.27.0"></script>
+<script src="js/kpi.js?v=2.27.0"></script>
+<script src="js/finance.js?v=2.27.0"></script>
+<script src="js/playbook.js?v=2.27.0"></script>
+<script src="js/profile.js?v=2.27.0"></script>
+<script src="js/assistant.js?v=2.27.0"></script>
+<script src="js/memory.js?v=2.27.0"></script>
+<script src="js/insights.js?v=2.27.0"></script>
+<script src="js/ursachen.js?v=2.27.0"></script>
+<script src="js/incident.js?v=2.27.0"></script>
+<script src="js/agent.js?v=2.27.0"></script>
+<script src="js/chat.js?v=2.27.0"></script>
+<script src="js/voice.js?v=2.27.0"></script>
+<script src="js/maildraft.js?v=2.27.0"></script>
+<script src="js/demo.js?v=2.27.0"></script>
+<script src="js/app.js?v=2.27.0"></script>
 </body>
 </html>

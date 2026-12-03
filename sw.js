@@ -1,7 +1,7 @@
 /* Service Worker: lädt zuerst aus dem Netz (immer aktuelle Version), offline aus dem Speicher.
    Alle Netzabrufe umgehen den Browser-Zwischenspeicher (GitHub Pages erlaubt bis zu 10 Minuten),
    damit nach einem Update nie alte und neue Dateien gemischt oder veraltet offline gespeichert werden. */
-const VERSION = "2.8.3";
+const VERSION = "2.27.0";
 const CH = "vivalink-test-"; // Test-Build: "vivalink-test-"
 const C = CH + VERSION;
 // Nur eigene, veraltete Offline-Speicher löschen. Die echte App und die Testversion berühren sich nie.
@@ -23,6 +23,7 @@ const F = [
   "js/core.js",
   "js/data.js",
   "js/metrics.js",
+  "js/quality.js",
   "js/actions.js",
   "js/rules.js",
   "js/studio.js",
@@ -37,6 +38,18 @@ const F = [
   "js/sync.js",
   "js/autonomy.js",
   "js/kpi.js",
+  "js/finance.js",
+  "js/playbook.js",
+  "js/profile.js",
+  "js/assistant.js",
+  "js/memory.js",
+  "js/insights.js",
+  "js/ursachen.js",
+  "js/incident.js",
+  "js/agent.js",
+  "js/chat.js",
+  "js/voice.js",
+  "js/maildraft.js",
   "js/demo.js",
   "js/app.js",
 ];
@@ -50,13 +63,18 @@ self.addEventListener("install", (e) => {
   );
   self.skipWaiting();
 });
+/* Aktivierung nie blockieren: Solange ein Service Worker „activating“ ist, hält der Browser alle Anfragen der Seite an.
+   In WebKit (Safari auf iPhone und iPad) hing das Aufräumen bzw. die Übernahme (clients.claim) gelegentlich, während die
+   Seite gerade lud – die App blieb dann beim Start stehen (CI 03.12.2026, Zustand „activating“, Seite „loading“).
+   Deshalb höchstens 3 s warten; das Aufräumen läuft danach weiter bzw. wird bei der nächsten Anfrage nachgeholt. */
+const AKT_MAX = 3000;
+const aufraeumen = () => caches.keys().then((k) => Promise.all(k.filter(own).map((x) => caches.delete(x))));
+let aufgeraeumt = null;
 self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches
-      .keys()
-      .then((k) => Promise.all(k.filter(own).map((x) => caches.delete(x))))
-      .then(() => self.clients.claim()),
-  );
+  aufgeraeumt = aufraeumen()
+    .then(() => self.clients.claim())
+    .catch(() => {});
+  e.waitUntil(Promise.race([aufgeraeumt, new Promise((r) => setTimeout(r, AKT_MAX))]));
 });
 const fresh = (req) => {
   try {
@@ -67,6 +85,7 @@ const fresh = (req) => {
 };
 self.addEventListener("fetch", (e) => {
   const req = e.request;
+  if (!aufgeraeumt) e.waitUntil((aufgeraeumt = aufraeumen().catch(() => {}))); // nach Neustart des Service Workers nachholen
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
     fetch(fresh(req))

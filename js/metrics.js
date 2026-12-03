@@ -2,6 +2,7 @@
 const MT = [
   { k: "reg_total", n: "Gesamtzahl der Registrierungen", u: "", d: "up" },
   { k: "reg_week", n: "Neue Registrierungen pro Woche", u: "", d: "up" },
+  { k: "reg_hist", n: "Registrierungen der früheren Plattform (historisch)", u: "", d: "neutral" },
   { k: "signups", n: "Anmeldungen pro Meetup", u: "", d: "up" },
   { k: "attend", n: "Tatsächliche Teilnehmer pro Meetup", u: "", d: "up" },
   { k: "noshow", n: "Absagen und Nichterscheinen", u: "", d: "down" },
@@ -16,13 +17,26 @@ const MT = [
   { k: "invite_rate", n: "Annahmequote Einladungen", u: "%", d: "up" },
   { k: "payments", n: "Zahlungen", u: "€", d: "up" },
   { k: "refunds", n: "Erstattungen", u: "€", d: "down" },
+  // ab 2.18: automatisch aus den geprüften Geschäftskennzahlen der Verwaltung (Verlauf entsteht aus den täglichen Abrufen)
+  { k: "customers", n: "Kunden (zahlend, seit Zählbeginn)", u: "", d: "up" },
+  { k: "util", n: "Auslastung der Meetups (30 Tage)", u: "%", d: "up" },
+  { k: "rating", n: "Bewertung der Meetups (1–5)", u: "", d: "up" },
 ];
 const VS = { confirmed: "✅ Aktuell", estimate: "💭 Schätzung", old: "🕓 Früherer Stand" };
 let SAFE = null;
 
+/* Werte aus der Verwaltung zählen nur als GEPRÜFTE Geschäftskennzahlen (Format v2, Quelle „verwaltung-v2“, Stand 30.11.2026).
+   Werte der alten Schnittstelle (Format v1, Quelle „verwaltung“) fließen NIE in Anzeigen, Vergleiche, Empfehlungen,
+   Prognosen, Ziele oder Instagram-Analysen ein – sie bleiben nur gespeichert (nichts wird gelöscht). Alle Auswertungen
+   lesen Kennzahlen ausschließlich über valid()/cur()/cmp() – das ist die technische Sperre. Eigene Eingaben bleiben gültig.
+   Eigene Quelle für v2: Ein noch nicht aktualisiertes Gerät (v1) überschreibt beim Abruf nur Einträge der Quelle
+   „verwaltung“ und kann geprüfte Werte deshalb nicht verfälschen. */
+const VW_SRC = ["verwaltung", "verwaltung-v2"];
+const isVw = (e) => !!e && VW_SRC.includes(e.src);
+const verified = (e) => (e.src === "verwaltung-v2" ? e.real === true : e.src !== "verwaltung");
 const valid = (m) =>
   m.entries
-    .filter((e) => !e.deleted && e.status !== "old" && e.date)
+    .filter((e) => !e.deleted && e.status !== "old" && e.date && verified(e))
     .sort((a, b) => a.date.localeCompare(b.date) || a.updatedAt - b.updatedAt);
 const cur = (m) => {
   const v = valid(m);
@@ -50,13 +64,14 @@ function addVal(mid, o, T = S) {
       (e) => !e.deleted && e.date === o.date && e.src === (o.src || "manual") && e.status !== "old",
     );
   if (ex) {
-    if (ex.value === o.value && ex.status === o.status && (!o.note || o.note === ex.note)) return false;
+    if (ex.value === o.value && ex.status === o.status && (!o.note || o.note === ex.note) && (o.real === undefined || ex.real === o.real)) return false;
     ex.value = o.value;
     ex.status = o.status;
+    if (o.real !== undefined) ex.real = o.real;
     ex.note = o.note || ex.note;
     touch(ex);
   } else {
-    const e = { id: uid(), date: o.date || "", value: o.value, status: o.status, src: o.src || "manual", note: o.note || "" };
+    const e = { id: uid(), date: o.date || "", value: o.value, status: o.status, src: o.src || "manual", note: o.note || "", ...(o.real !== undefined ? { real: o.real } : {}) };
     touch(e);
     m.entries.push(e);
   }
@@ -84,7 +99,7 @@ function mCardHtml(m) {
     s = "🕓 Früherer Stand (ca.), nicht aktuell. Bitte aktualisieren.";
   } else {
     v = "–";
-    s = "Noch kein Wert";
+    s = m.entries.some((e) => !e.deleted && !verified(e)) ? "Nur ungeprüfter Wert der alten Verwaltungs-Schnittstelle – nicht verwendet" : "Noch kein Wert";
   }
   const g = m.goal !== "" && m.goal != null && c ? ` · Ziel ${num(m.goal)}` : "";
   return `<div class="card ${c ? "" : "old"}" data-a="met" data-id="${esc(m.id)}"><div class="row sp"><b>${esc(m.name)}</b><b>${v}</b></div><div class="mut">${s}${g}</div></div>`;
@@ -119,6 +134,6 @@ function metSheet(id) {
     .sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.updatedAt - a.updatedAt)
     .slice(0, 12);
   sheet(
-    `<h1>${esc(m.name)}</h1>${c ? `<div class="card"><div class="mut">Veränderung</div><div>7 Tage: <b>${cs(cmp(m, 7))}</b></div><div>30 Tage: <b>${cs(cmp(m, 30))}</b></div></div>` : '<p class="mut">Noch kein aktueller Wert. Trage den ersten Wert ein.</p>'}<h2>Neuer Wert</h2><label>Wert</label><input id="v-v" inputmode="decimal"><label>Datum</label><input type="date" id="v-d" value="${today()}"><label>Wie sicher?</label><select id="v-s"><option value="confirmed">✅ Aktuell, geprüft</option><option value="estimate">💭 Schätzung</option><option value="old">🕓 Früherer Stand</option></select><label>Notiz (z. B. Maßnahme dieser Woche)</label><input id="v-n"><button class="p" data-a="saveVal" data-id="${esc(m.id)}">Wert speichern</button><label style="display:block;margin-top:14px">Ziel (optional)</label><input id="v-g" inputmode="decimal" value="${esc(m.goal)}"><button data-a="saveGoal" data-id="${esc(m.id)}">Ziel speichern</button><h2>Verlauf</h2>${L.length ? L.map((e) => `<div class="card row sp ${e.status === "old" ? "old" : ""}"><div><b>${num(e.value)}${m.unit ? " " + esc(m.unit) : ""}</b> · ${e.date ? fmt(e.date) : "ohne Datum"}<div class="mut">${VS[e.status] || ""} · ${esc(e.src)}${e.note ? " · " + esc(e.note) : ""}</div></div><button class="s" data-a="delVal" data-id="${esc(m.id)}" data-v="${esc(e.id)}">Entfernen</button></div>`).join("") : '<p class="mut">Noch keine Werte.</p>'}<button data-a="close">Schließen</button>`,
+    `<h1>${esc(m.name)}</h1>${c ? `<div class="card"><div class="mut">Veränderung</div><div>7 Tage: <b>${cs(cmp(m, 7))}</b></div><div>30 Tage: <b>${cs(cmp(m, 30))}</b></div></div>` : '<p class="mut">Noch kein aktueller Wert. Trage den ersten Wert ein.</p>'}<h2>Neuer Wert</h2><label>Wert</label><input id="v-v" inputmode="decimal"><label>Datum</label><input type="date" id="v-d" value="${today()}"><label>Wie sicher?</label><select id="v-s"><option value="confirmed">✅ Aktuell, geprüft</option><option value="estimate">💭 Schätzung</option><option value="old">🕓 Früherer Stand</option></select><label>Notiz (z. B. Maßnahme dieser Woche)</label><input id="v-n"><button class="p" data-a="saveVal" data-id="${esc(m.id)}">Wert speichern</button><label style="display:block;margin-top:14px">Ziel (optional)</label><input id="v-g" inputmode="decimal" value="${esc(m.goal)}"><button data-a="saveGoal" data-id="${esc(m.id)}">Ziel speichern</button><h2>Verlauf</h2>${L.length ? L.map((e) => `<div class="card row sp ${e.status === "old" ? "old" : ""}"><div><b>${num(e.value)}${m.unit ? " " + esc(m.unit) : ""}</b> · ${e.date ? fmt(e.date) : "ohne Datum"}<div class="mut">${VS[e.status] || ""} · ${esc(e.src)}${verified(e) ? "" : " · ⚠️ möglicherweise Testdaten, nicht verwendet"}${e.note ? " · " + esc(e.note) : ""}</div></div><button class="s" data-a="delVal" data-id="${esc(m.id)}" data-v="${esc(e.id)}">Entfernen</button></div>`).join("") : '<p class="mut">Noch keine Werte.</p>'}<button data-a="close">Schließen</button>`,
   );
 }

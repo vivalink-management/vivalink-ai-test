@@ -7,7 +7,9 @@ document.addEventListener("click", async (e) => {
     tab = id;
     render();
     scrollTo(0, 0);
-  } else if (a === "close") close();
+    if (tab === "ai" && kiTab === "chat" && chatOpen) chatScroll();
+  } else if (/^(chat|ki[A-Z]|voice)/.test(a) && (await chatAction(a, id, b))) return;
+  else if (a === "close") close();
   else if (a === "newTask") taskForm();
   else if (a === "editTask") taskForm(S.tasks.find((y) => y.id === id));
   else if (a === "delTask") {
@@ -67,12 +69,25 @@ document.addEventListener("click", async (e) => {
     render();
   } else if (a === "newMem") memForm();
   else if (a === "editMem") memForm(S.memory.find((m) => m.id === id));
+  else if (a === "memChk") (mf.chk = !mf.chk), render();
+  else if (a === "memOk") {
+    const m = S.memory.find((x) => x.id === id);
+    if (m) (m.status = "confirmed"), touch(m), await save(), render(), toast("Bestätigt");
+  } else if (a === "memDel") {
+    if (window._mdel !== id) return (window._mdel = id), toast("Nochmal tippen, um den Eintrag zu löschen");
+    window._mdel = null;
+    memDelete(id);
+    await save();
+    render();
+    toast("Eintrag gelöscht");
+  }
   else if (a === "saveMem") {
     const t = val("f-title").trim();
     if (!t) return toast("Bitte einen Titel eingeben");
     const n = {
       id: uid(),
       cat: val("f-cat"),
+      art: val("f-art") || undefined,
       title: t,
       text: val("f-text"),
       status: val("f-st"),
@@ -411,6 +426,20 @@ document.addEventListener("click", async (e) => {
   else if (a.startsWith("st")) studioAction(a, id, b);
   else if (a === "snaps") snapSheet();
   else if (a === "report") reportSheet();
+  else if (a === "wrHide") (WR_NEW = null), render();
+  else if (a === "ansMem") {
+    const t = val("ans");
+    if (!t.trim()) return toast("Bitte zuerst die Antwort einfügen");
+    const L = externalSuggestions(t, val("s-src") || "Claude/ChatGPT");
+    memExtractSheet(L, "Vorschläge aus der Antwort", "Empfehlungen, Erkenntnisse und Annahmen aus der Antwort von " + (val("s-src") || "Claude/ChatGPT") + " – als Einschätzung (nicht bestätigt)");
+  }
+  else if (a === "monthRv" || a === "monthPrev") {
+    const ym = a === "monthPrev" ? addDays(id + "-01", -1).slice(0, 7) : undefined;
+    monthReviewSheet(ym);
+    // Hinweis „Monatsrückblick bereit“ gilt als gesehen
+    const rv = monthReview(ym);
+    if (!rv.leer && a === "monthRv") (S.suggest = S.suggest || {}), (S.suggest["rv-" + rv.ym] = { until: addDays(today(), 60), mode: "nope", at: Date.now(), sev: 1, n: 1 }), await save();
+  }
   else if (a === "wrCopy") {
     try {
       await navigator.clipboard.writeText(val("wr"));
@@ -472,6 +501,9 @@ document.addEventListener("click", async (e) => {
   } else if (a === "sync" || a.startsWith("sy")) syncAction(a);
   else if (a === "auto" || a.startsWith("au")) autonomyAction(a, id);
   else if (a === "kpi" || a.startsWith("kp")) kpiAction(a);
+  else if (a === "agent" || a.startsWith("ag")) agentAction(a, id, b);
+  else if (a === "fin" || a.startsWith("fin")) finAction(a, id, b);
+  else if (a === "mail" || a.startsWith("mail")) mailAction(a);
   else if (a === "msr") {
     const x = await act("measure.start", "gruender", () => startMeasure(id, Number(b.dataset.v)));
     if (!x || x.ok === false) return toast((x && x.error) || "Befund nicht mehr aktuell");
@@ -605,6 +637,7 @@ document.addEventListener("change", (e) => {
   } catch (e) {
     logEvent("error", "cycle", (e && e.message) || "Zyklus fehlgeschlagen");
   }
+  await weeklyAutoMark().catch(() => {}); // Wochenbericht einmal je Woche oben auf der Startseite
   if (ch) await save();
   await autoSnapshot();
   LASTSNAP = ((await kvGet("snaps")) || [])[0] || null;
@@ -615,8 +648,12 @@ document.addEventListener("change", (e) => {
     logEvent("error", "render", (e && e.message) || "Anzeige fehlgeschlagen");
     $("#app").innerHTML = '<h1>Vivalink Management AI</h1><div class="card rec bad">Die Ansicht konnte nicht angezeigt werden. Deine Daten sind gespeichert.</div><div class="row"><button class="p" data-a="snaps">Sicherungspunkt wiederherstellen</button><button data-a="diag">Diagnose</button></div>';
   }
+  if (typeof repairLoad === "function") await repairLoad();
   syncSoon(1500);
+  if (SYNC_STATE && typeof syncSelfTest === "function") setTimeout(syncSelfTest, 5000); // Gerätegrenzen früh erkennen (Fehler → Protokoll → Störungsmeldung)
   window.VL_READY = true; // Start vollständig abgeschlossen (für Tests und Diagnose)
+  const startMs = typeof performance !== "undefined" && performance.now ? performance.now() : NaN;
+  setTimeout(() => typeof updateSelfCheck === "function" && updateSelfCheck(startMs), 8000); // nach dem Start, ohne ihn zu verzögern
   // Wieder geöffnet (App lag im Hintergrund): Zyklus höchstens alle 6 Stunden erneut
   document.addEventListener("visibilitychange", async () => {
     if (document.visibilityState !== "visible") return;
@@ -625,6 +662,7 @@ document.addEventListener("change", (e) => {
     try {
       await runCycle("wieder geöffnet");
       await save();
+      await weeklyAutoMark();
       if ($("#sheet").hidden) render();
     } catch (e) {
       logEvent("error", "cycle", (e && e.message) || "Zyklus fehlgeschlagen");

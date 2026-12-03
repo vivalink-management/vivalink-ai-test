@@ -4,10 +4,13 @@
    die der Gründer erteilt und jederzeit widerrufen kann. Jede Handlung steht im Aktionsprotokoll. */
 
 /* ---------- Berechtigungen ---------- */
-const GRANTABLE = {
-  "post.approve": { n: "Instagram-Beiträge ohne Prüfhinweis automatisch freigeben", cond: "Nur Entwürfe ohne Prüfhinweis mit Termin in den nächsten 7 Tagen; nie Demo-Beiträge." },
-  "post.publish": { n: "Freigegebene Beiträge automatisch veröffentlichen", cond: "Wirkt erst, wenn Instagram angebunden ist; nur unverändert freigegebene Beiträge, nie doppelt." },
-};
+/* Entscheidung des Gründers (03.12.2026): Freigaben erfolgen ausschließlich durch ihn persönlich. Es gibt derzeit keine
+   Handlung, die automatisch erlaubt werden kann; „Beiträge automatisch freigeben“ ist entfernt. Ältere Berechtigungen
+   bleiben sichtbar und widerrufbar, wirken aber nie (grantAllows). Eine neue erteilbare Handlung braucht eine Entscheidung
+   des Gründers, eine neue Version und Tests. */
+const GRANTABLE = Object.freeze({});
+/* Berechtigungen aus älteren Versionen (z. B. „automatisch veröffentlichen“) bleiben sichtbar und widerrufbar, wirken aber nie (mayRun) */
+const grantName = (a) => (GRANTABLE[a] ? GRANTABLE[a].n : "Nicht mehr zulässig: " + (POLICY[a] ? POLICY[a].n : a));
 const liveGrants = (T = S) => (T.grants || []).filter((g) => !g.revokedAt && (!g.until || g.until >= today()));
 const activeGrant = (name, T = S) => liveGrants(T).find((g) => g.action === name) || null;
 function grantUsed(g) {
@@ -16,6 +19,7 @@ function grantUsed(g) {
 }
 /* Wird von mayRun für Stufe-2-Handlungen ohne Gründer aufgerufen */
 function grantAllows(name) {
+  if (!GRANTABLE[name]) return { ok: false, why: "Stufe 2: nur durch dich – automatische Berechtigungen sind abgeschaltet" };
   const g = activeGrant(name);
   if (!g) return { ok: false, why: "Stufe 2: braucht deine Freigabe (keine aktive Berechtigung)" };
   if (grantUsed(g) >= g.max) return { ok: false, why: `Berechtigung ausgeschöpft (${g.max} pro ${g.per === "tag" ? "Tag" : "Woche"})` };
@@ -36,13 +40,11 @@ function revokeGrant(id, T = S) {
   if (!g || g.revokedAt) return { ok: false, error: "Nicht aktiv" };
   g.revokedAt = Date.now();
   touch(g);
-  return { ok: true, detail: "Widerrufen: " + GRANTABLE[g.action].n };
+  return { ok: true, detail: "Widerrufen: " + grantName(g.action) };
 }
 /* Vorschlag an den Gründer (unter „Entscheidungen für dich“), wenn er oft dasselbe manuell freigibt */
-function pendingGrants(T = S) {
-  if ((T.grants || []).some((g) => g.action === "post.approve")) return [];
-  const n = ACTIONS.filter((a) => a.name === "post.approve" && a.by === "gruender" && a.ok && a.at > Date.now() - 30 * 864e5).length;
-  return n >= 4 ? [{ title: "Automatische Freigabe erlauben?", why: `Du hast in 30 Tagen ${n}-mal Beiträge freigegeben. Eine befristete, jederzeit widerrufbare Berechtigung für Beiträge ohne Prüfhinweis spart Zeit.` }] : [];
+function pendingGrants() {
+  return []; // keine Vorschläge für automatische Freigaben (Entscheidung des Gründers 03.12.2026)
 }
 
 /* ---------- Zyklus ---------- */
@@ -77,7 +79,7 @@ async function cycleOnce(reason, T) {
   const tk = await taskAuto();
   await loadAutoState();
   const kp = typeof kpiAuto === "function" ? await kpiAuto() : null;
-  step("erfassen", rp.n || null, [syncUrl() ? "Synchronisierung angebunden" : "Synchronisierung nicht angebunden", window.VL_KPI_URL ? "Verwaltung angebunden" : "Kennzahlen manuell", rp.n ? rp.n + " Datenfehler behoben" : null, tk, kp].filter(Boolean).join(" · "));
+  step("erfassen", rp.n || null, [syncUrl() ? "Synchronisierung angebunden" : "Synchronisierung nicht angebunden", KPI_ON() ? "Verwaltung angebunden" : "Kennzahlen manuell", rp.n ? rp.n + " Datenfehler behoben" : null, tk, kp].filter(Boolean).join(" · "));
   // 2. Analyse (Regelmotor)
   const F = findings();
   step("analysieren", F.length, F.filter((f) => f.sev >= 2).length + " davon dringend");
@@ -96,21 +98,12 @@ async function cycleOnce(reason, T) {
       })
     : { made: [] };
   step("entwuerfe", (d.made || []).length, (d.made || []).map((p) => p.title).join(", ") || "keine neuen Anlässe");
-  // 6. Freigaben: automatisch nur mit aktiver Berechtigung, sonst warten sie auf dich
-  let auto = 0;
-  if (activeGrant("post.approve", T))
-    for (const p of livePosts(T).filter((x) => x.status === "entwurf" && !x.demo && x.date && x.date >= t && x.date <= addDays(t, 7))) {
-      checkPost(p, T);
-      if (p.warnings.length) continue;
-      const r = await act("post.approve", "auto", () => (approvePost(p), { ok: true, detail: p.title }));
-      if (!r.ok) break;
-      auto++;
-    }
+  // 6. Freigaben: ausschließlich durch dich (keine automatische Freigabe, auch nicht mit älterer Berechtigung)
   const waiting = livePosts(T).filter((p) => p.status === "entwurf" && p.date && p.date >= t).length;
-  step("freigaben", auto, (auto ? auto + " automatisch freigegeben (Berechtigung) · " : "") + waiting + " warten auf deine Freigabe");
-  // 7. Ausführen: Veröffentlichung ist noch nicht angebunden → als fällig melden
+  step("freigaben", 0, waiting + " warten auf deine Freigabe");
+  // 7. Ausführen: Veröffentlichen machst du selbst in Instagram → als fällig melden
   const due = livePosts(T).filter((p) => p.status === "freigegeben" && p.date && p.date <= t).length;
-  step("ausfuehren", due, due ? "fällig – bitte teilen (Instagram noch nicht angebunden)" : "nichts fällig");
+  step("ausfuehren", due, due ? "fällig – bitte selbst in Instagram veröffentlichen und hier vermerken" : "nichts fällig");
   // 8. Prüfen: Maßnahmen mit erreichtem Prüftermin
   const rev = T.tasks.filter((x) => x.measure && !x.deleted && !x.measure.outcome && x.measure.checkAt <= t).length;
   step("pruefen", rev, rev ? "Maßnahmen auswerten" : "nichts offen");
@@ -207,6 +200,10 @@ async function taskPublish(api = null) {
   const A = api || taskHttp(syncUrl(), c.token);
   const pkg = taskPackage();
   pkg.analyse.previous = ((await kvGet("reports")) || []).slice(0, 4).map((r) => r.text);
+  pkg.alarme = typeof incidentAlarms === "function" ? await incidentAlarms() : []; // offene Störungsmeldungen (nur technisch)
+  // Zuordnung des Hintergrund-Agenten: nur die Prüfsumme des eigenen Tresors (keine Schlüssel, keine Daten)
+  const sc = typeof syncCfg === "function" ? await syncCfg() : null;
+  if (sc && sc.vid && typeof hexOf === "function") pkg.agentOwner = await hexOf("agent:" + sc.vid);
   for (let i = 0; i < 3; i++) {
     const cur = await A.get("out");
     const r = await A.put("out", JSON.stringify(pkg), cur ? cur.version : 0);
@@ -246,7 +243,7 @@ async function taskFetch(api = null) {
     return { ok: false, error: "Ergebnis nicht lesbar – nichts übernommen" };
   }
   if (!o || o.format !== TASK_RESULT) return { ok: false, error: "Unbekanntes Ergebnisformat – nichts übernommen" };
-  const rep = { added: 0, warned: 0, analysis: false, proposals: 0, heartbeats: 0, entries: 0 };
+  const rep = { added: 0, warned: 0, analysis: false, proposals: 0, heartbeats: 0, entries: 0, acked: 0 };
   for (const e of resultEntries(o)) {
     if (!e || !isId(e.id) || (c.done || []).includes(e.id)) continue;
     rep.entries++;
@@ -254,7 +251,8 @@ async function taskFetch(api = null) {
     if (e.heartbeat && typeof e.heartbeat === "object") {
       // Rückmeldung einer geplanten Aufgabe (z. B. Wartung): nur Art, Erfolg und kurze Zusammenfassung ohne Unternehmensdaten
       const hb = e.heartbeat;
-      await recordRun({ id: e.id, kind: AUTOMATIONS.some((a) => a.id === hb.kind) ? hb.kind : "sonstige", at, received: Date.now(), ok: hb.ok === true, summary: redact(String(hb.summary || "")).slice(0, 300) });
+      if (hb.kind === "stoerung" && typeof incidentAck === "function") rep.acked += await incidentAck(hb);
+      await recordRun({ id: e.id, kind: AUTOMATIONS.some((a) => a.id === hb.kind) ? hb.kind : hb.kind === "stoerung" ? "stoerung" : "sonstige", at, received: Date.now(), ok: hb.ok === true, summary: redact(String(hb.summary || "")).slice(0, 300) });
       rep.heartbeats++;
     } else {
       const r1 = { added: 0, warned: 0, analysis: false, proposals: 0 };
@@ -355,7 +353,15 @@ async function taskAuto() {
   try {
     const f = await act("task.fetch", "auto", () => taskFetch());
     if (f.ok && (f.added || f.analysis || f.proposals)) out.push(f.detail);
-    if (Date.now() - (c.lastOut || 0) > 20 * 3600e3) {
+    // schwere technische Störung: Auftrag sofort erneuern (mit Meldung), nicht bis zur Wartung warten
+    const inc = typeof incidentAuto === "function" ? await incidentAuto(() => act("task.publish", "auto", () => taskPublish())) : null;
+    if (inc) out.push(inc);
+    // Rückmeldung von Claude erhalten: Meldung sofort aus dem Auftrag nehmen (keine erneute Bearbeitung)
+    else if (f.ok && f.acked) {
+      const p = await act("task.publish", "auto", () => taskPublish());
+      if (p.ok) out.push("Störungsmeldung von Claude beantwortet");
+    }
+    else if (Date.now() - (c.lastOut || 0) > 20 * 3600e3) {
       const p = await act("task.publish", "auto", () => taskPublish());
       if (p.ok) out.push("Auftrag erneuert");
     }
@@ -382,15 +388,14 @@ async function autonomySheet(extra = "") {
   }<button class="s" data-a="auCycle" style="margin-top:6px">Jetzt durchlaufen</button></div>
 <h2>Berechtigungen</h2><div class="card">${
     G.length
-      ? G.map((g) => `<div class="row sp" style="flex-wrap:nowrap"><div><b>${esc(GRANTABLE[g.action].n)}</b><div class="mut">bis ${fmt(g.until)} · höchstens ${g.max} pro ${g.per === "tag" ? "Tag" : "Woche"} · bisher ${grantUsed(g)} genutzt</div></div><button class="s" data-a="auRevoke" data-id="${esc(g.id)}">Widerrufen</button></div>`).join("")
+      ? G.map((g) => `<div class="row sp" style="flex-wrap:nowrap"><div><b>${esc(grantName(g.action))}</b>${GRANTABLE[g.action] ? "" : `<div class="mut">${POLICY[g.action] && POLICY[g.action].never ? "Dauerhaft untersagt (Richtlinie)" : "Abgeschaltet – nur du gibst frei"} – wirkt nicht mehr; bitte widerrufen.</div>`}<div class="mut">bis ${fmt(g.until)} · höchstens ${g.max} pro ${g.per === "tag" ? "Tag" : "Woche"} · bisher ${grantUsed(g)} genutzt</div></div><button class="s" data-a="auRevoke" data-id="${esc(g.id)}">Widerrufen</button></div>`).join("")
       : '<div class="mut">Keine aktiven Berechtigungen. Alles mit Stufe 2 wartet auf deine Freigabe.</div>'
-  }
-<details style="margin-top:8px"><summary>Neue Berechtigung erteilen</summary><label>Handlung</label><select id="au-act">${Object.keys(GRANTABLE).map((k) => `<option value="${k}">${esc(GRANTABLE[k].n)}</option>`).join("")}</select><div class="mut" id="au-cond">${esc(GRANTABLE["post.approve"].cond)}</div>
-<div class="row"><div style="flex:1"><label>Gültig bis</label><input type="date" id="au-until" value="${addDays(today(), 30)}"></div><div style="flex:1"><label>Höchstens</label><input id="au-max" inputmode="numeric" value="3"></div><div style="flex:1"><label>pro</label><select id="au-per"><option value="woche">Woche</option><option value="tag">Tag</option></select></div></div><button class="p" data-a="auGrant">Berechtigung erteilen</button></details></div>
+  }<p class="mut" id="auNoGrant" style="margin-top:8px">Automatische Berechtigungen sind abgeschaltet: Freigaben und Veröffentlichungen erfolgen ausschließlich durch dich. Die App bereitet Ideen, Texte, Bilder und Pläne vor.</p></div>
 <h2>Stufen</h2><div class="card">${Object.keys(POLICY)
     .sort((a, b) => lvl(a) - lvl(b))
     .map((k) => `<div class="row sp" style="flex-wrap:nowrap"><span>${esc(POLICY[k].n)}</span><span class="chip">${LVL[lvl(k)]}${activeGrant(k) ? " · Berechtigung aktiv" : ""}</span></div>`)
     .join("")}</div>
+<h2>Störungsmeldungen an Claude</h2><p class="mut">Schwere, anhaltende technische Störungen meldet die App selbst über das Aufgaben-Postfach. Eine Claude-Aufgabe prüft zweimal täglich, analysiert und bereitet eine Korrektur auf einem eigenen Zweig vor (nie veröffentlichen ohne deine Freigabe). Höchstens 3 Meldungen pro Woche.</p>${typeof incidentHtml === "function" ? (await incState(), incidentHtml()) : ""}
 <h2>Geplante KI-Aufgaben</h2>${tc && syncUrl() ? automationsHtml(await automationStatus()) : ""}<div class="card">${
     !syncUrl()
       ? '<div class="mut">Vorbereitet. Braucht den Synchronisierungs-Server (Entscheidung offen). Bis dahin: Monatsplan im Studio per „Auftrag kopieren“.</div>'
@@ -448,5 +453,5 @@ async function autonomyAction(a, id) {
   }
 }
 document.addEventListener("change", (e) => {
-  if (e.target && e.target.id === "au-act" && $("#au-cond")) $("#au-cond").textContent = GRANTABLE[e.target.value].cond;
+  if (e.target && e.target.id === "au-act" && $("#au-cond") && GRANTABLE[e.target.value]) $("#au-cond").textContent = GRANTABLE[e.target.value].cond || "";
 });

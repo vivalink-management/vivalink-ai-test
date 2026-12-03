@@ -9,22 +9,52 @@ const POLICY = {
   "kpi.fetch": { lvl: 0, n: "Kennzahlen aus der Verwaltung abrufen (nur lesend)" },
   "sync.run": { lvl: 1, n: "Geräte synchronisieren (mit Rückgängig-Punkt)" },
   "sync.pair": { lvl: 2, n: "Gerät koppeln (Prüfzahl bestätigt) oder Synchronisierung einrichten" },
+  "agent.decide": { lvl: 2, n: "Vorgang des Hintergrund-Agenten freigeben, ablehnen oder verschieben" },
+  "agent.notaus": { lvl: 2, n: "Not-Aus des Hintergrund-Agenten schalten" },
+  "agent.levels": { lvl: 2, n: "Autonomiestufen des Hintergrund-Agenten ändern" },
   "sync.rotate": { lvl: 2, n: "Synchronisierungs-Schlüssel erneuern und alten Tresor sperren" },
   "grant.manage": { lvl: 2, n: "Berechtigungen erteilen oder widerrufen" },
   "task.setup": { lvl: 2, n: "Aufgaben-Kanal für geplante KI-Aufgaben einrichten" },
   "task.publish": { lvl: 1, n: "Auftrag mit öffentlichen Fakten für die geplante KI-Aufgabe bereitstellen" },
+  "repair.technik": { lvl: 0, n: "Technische Selbstreparatur ohne Datenänderung (hängende Synchronisierung zurücksetzen, veraltete Offline-Speicher entfernen)" },
   "repair.auto": { lvl: 1, n: "Eindeutige Datenfehler reparieren (verwaiste Verweise, ungültige Fristen)" },
   "ai.tasks": { lvl: 2, n: "Aufgaben aus einer KI-Antwort anlegen" },
   "task.fetch": { lvl: 0, n: "Ergebnisse der geplanten KI-Aufgabe als Entwürfe übernehmen" },
   "measure.start": { lvl: 2, n: "Maßnahme starten" },
-  "post.approve": { lvl: 2, n: "Instagram-Beitrag freigeben" },
-  "post.publish": { lvl: 2, n: "Freigegebenen Instagram-Beitrag veröffentlichen" },
-  "post.publishUnapproved": { lvl: 3, n: "Nicht freigegebenen Beitrag veröffentlichen" },
+  "post.approve": { lvl: 2, n: "Instagram-Beitrag freigeben (nur durch dich, nie automatisch)" },
+  "post.markPublished": { lvl: 2, n: "Beitrag als von dir veröffentlicht markieren (du veröffentlichst selbst in Instagram)" },
+  // Sicherheits- und Autonomierichtlinie (03.12.2026, docs/RICHTLINIE-AUTONOMIE.md): dauerhaft untersagt, unabhängig von
+  // Stufe, Berechtigung oder Freigabe. Die App bereitet Inhalte nur vor; die abschließende Handlung macht der Gründer selbst.
+  "post.publish": { lvl: 3, n: "Instagram-Beitrag, Reel oder Story selbst veröffentlichen", never: true },
+  "post.publishUnapproved": { lvl: 3, n: "Nicht freigegebenen Beitrag veröffentlichen", never: true },
+  "email.send": { lvl: 3, n: "E-Mail selbst versenden", never: true },
+  "social.reply": { lvl: 3, n: "Kommentare oder Direktnachrichten beantworten oder versenden", never: true },
+  "social.engage": { lvl: 3, n: "Anderen Konten folgen oder Beiträge liken", never: true },
+  "contract.sign": { lvl: 3, n: "Verträge abschließen", never: true },
+  "account.change": { lvl: 3, n: "Externe Kontoeinstellungen oder Zugriffsrechte ändern", never: true },
   "price.change": { lvl: 3, n: "Preise festlegen oder ändern" },
   "payment.trigger": { lvl: 3, n: "Zahlungen oder Erstattungen auslösen" },
+  "bank.connect": { lvl: 3, n: "Bankzugang oder Kontoverbindung einrichten" },
+  "fin.edit": { lvl: 2, n: "Finanzeintrag erfassen, ändern oder löschen" },
+  "fin.import": { lvl: 2, n: "Kontoauszug (CSV) auf dem Gerät einlesen" },
   "ads.paid": { lvl: 3, n: "Bezahlte Werbung starten" },
   "prod.write": { lvl: 3, n: "Produktive Vivalink-Datenbank oder -App ändern" },
   "service.paid": { lvl: 3, n: "Kostenpflichtigen Dienst aktivieren" },
+  "chat.task.add": { lvl: 1, n: "Aufgabe aus dem KI-Chat anlegen (mit Rückgängig)" },
+  "chat.task.done": { lvl: 1, n: "Aufgabe aus dem KI-Chat abhaken (mit Rückgängig)" },
+  "chat.drafts": { lvl: 1, n: "Instagram-Entwürfe aus dem KI-Chat vorbereiten (nur Entwürfe, mit Rückgängig)" },
+  "chat.memory": { lvl: 2, n: "Information aus dem KI-Chat ins Gedächtnis übernehmen" },
+  "incident.report": { lvl: 0, n: "Schwere technische Störung an Claude melden (nur technische Angaben, höchstens 3 je Woche)" },
+  "chat.measure": { lvl: 1, n: "Empfehlung aus dem KI-Chat als Maßnahme mit Erfolgskontrolle anlegen (mit Rückgängig)" },
+  "chat.task.delete": { lvl: 2, n: "Aufgabe aus dem KI-Chat löschen" },
+  "chat.delete": { lvl: 2, n: "Chat löschen" },
+  "ki.settings": { lvl: 2, n: "KI-Einstellungen und Datenfreigaben ändern" },
+  "voice.start": { lvl: 2, n: "Sprachmodus starten (Mikrofon)" },
+  "voice.stop": { lvl: 0, n: "Sprachmodus beenden" },
+  "voice.mode": { lvl: 0, n: "Sprachmodus: Wechsel der Spracherkennung" },
+  "ki.profile": { lvl: 2, n: "Unternehmensprofil für die KI speichern oder freigeben" },
+  "ki.playbook": { lvl: 2, n: "Vivalink-Playbook für die KI freigeben" },
+  "memory.delete": { lvl: 2, n: "Gedächtniseintrag löschen" },
 };
 const LVL = ["automatisch", "automatisch mit Rückgängig-Punkt", "nur nach deiner Freigabe", "nie automatisch"];
 let ACTIONS = [];
@@ -37,6 +67,7 @@ async function loadActions() {
 function mayRun(name, by = "auto") {
   const p = POLICY[name];
   if (!p) return { ok: false, why: "Unbekannte Handlung – aus Sicherheitsgründen abgelehnt" };
+  if (p.never) return { ok: false, never: true, why: "Dauerhaft untersagt (Richtlinie des Gründers): " + p.n };
   if (p.lvl >= 3) return { ok: false, why: "Stufe 3 (" + LVL[3] + "): " + p.n };
   if (p.lvl === 2 && by !== "gruender") {
     // Automatisch nur mit aktiver, befristeter und begrenzter Berechtigung des Gründers (js/autonomy.js)

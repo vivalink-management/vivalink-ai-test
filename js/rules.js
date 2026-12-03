@@ -145,14 +145,14 @@ function findings() {
     nv = [];
   // Kennzahlen, die automatisch aus der Verwaltung kommen (Wert in den letzten 3 Tagen): keine Eingabe-Hinweise
   const used = S.metrics.filter((m) => m.entries.some((e) => !e.deleted && e.status !== "old")).length;
-  const autoFed = (m) => !!(KPI_ON() && m.entries.some((e) => !e.deleted && e.src === "verwaltung" && ago(e.date) <= 3));
+  const autoFed = (m) => !!(KPI_ON() && m.entries.some((e) => !e.deleted && isVw(e) && ago(e.date) <= 3));
   for (const m of S.metrics) {
     const c = cur(m),
       o = oldE(m),
       v = valid(m);
-    if (!c && KPI_ON() && m.entries.some((e) => !e.deleted && e.src === "verwaltung")) continue; // Verwaltung liefert, nur kurz leer
+    if (!c && KPI_ON() && m.entries.some((e) => !e.deleted && isVw(e))) continue; // Verwaltung liefert, nur kurz leer
     if (!c) {
-      if (o) oo.push(`${m.name}: nur früherer Stand (${num(o.value)}, ca.)`);
+      if (o && m.key !== "reg_hist") oo.push(`${m.name}: nur früherer Stand (${num(o.value)}, ca.)`); // historische Werte nie „veraltet“
       else if (!m.entries.some((e) => !e.deleted) && m.goal === "" && used >= 3) continue; // nie genutzt, kein Ziel: nicht dauernd nachfragen
       else nv.push(m.name);
       continue;
@@ -362,6 +362,8 @@ function findings() {
       "more",
     );
   measureFindings(add, t); // Erfolgskontrolle freigegebener Maßnahmen
+  longTrendFindings(add, F); // schleichende Entwicklungen über 60–120 Tage (ab 2.16)
+  monthReviewFinding(add); // Monatsrückblick am Monatsanfang (ab 2.16)
   // Geplante KI-Aufgaben: ausgeblieben oder Problem gemeldet (nur belegte Zustände)
   for (const a of typeof AUTO_STATE !== "undefined" ? AUTO_STATE : [])
     if (a.state === "ausgeblieben" || a.state === "fehler")
@@ -369,8 +371,17 @@ function findings() {
   // Anbindung der Verwaltung gestört (nur wenn eingerichtet)
   const kf = typeof kpiFinding === "function" ? kpiFinding() : null;
   if (kf) add("sys-kpi", "system", 2, "fakt", kf.title, kf.detail, ["Mehr › Verwaltung"], "more");
+  const agf = typeof agentFinding === "function" ? agentFinding() : null;
+  if (agf) add("sys-agent", "system", agf.sev, "fakt", agf.title, agf.detail, ["Mehr › Hintergrund-Agent"], "more");
   const sf = typeof syncFinding === "function" ? syncFinding() : null;
   if (sf) add("sys-sync", "system", sf.sev, "fakt", sf.title, sf.detail, ["Mehr › Synchronisierung"], "more");
+  const scf = typeof syncChatFinding === "function" ? syncChatFinding() : null;
+  if (scf) add("sys-sync-chat", "system", scf.sev, "fakt", scf.title, scf.detail, ["Mehr › Synchronisierung"], "more");
+  const stf = typeof syncTrendFinding === "function" ? syncTrendFinding() : null;
+  if (stf) add("sys-sync-trend", "system", stf.sev, "fakt", stf.title, stf.detail, ["Mehr › Synchronisierung"], "more");
+  if (typeof memFindings === "function") memFindings(add); // Gedächtniseinträge ohne Inhalt (ab 2.22, nie automatisch ergänzt)
+  if (typeof finFindings === "function") finFindings(add); // Finanzen (ab 2.21, nur mit eigenen Einträgen)
+  if (typeof incidentFinding === "function") incidentFinding(add); // Störung an Claude gemeldet (ab 2.16)
   const md = typeof kpiMeetupFinding === "function" ? kpiMeetupFinding() : null;
   if (md) add("mt-verw", "meetup", 2, "fakt", md.title, md.detail, ["Quelle: Kennzahlen aus der Verwaltung"], null);
   const sg = S.suggest || {},
@@ -393,6 +404,9 @@ function pickTop(F) {
       n[f.g] = (n[f.g] || 0) + 1;
     }
   }
+  // ab 2.17: eine fällige, dringliche Maßnahmen-Auswertung bleibt immer sichtbar (sonst lernt die App nichts daraus)
+  const ms = F.find((f) => /^ms-/.test(f.id) && f.sev >= 2);
+  if (ms && !o.includes(ms)) o.length >= 3 ? (o[o.length - 1] = ms) : o.push(ms);
   return o;
 }
 /* fCard (Darstellung eines Befunds) liegt in js/advice.js */
